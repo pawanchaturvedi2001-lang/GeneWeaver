@@ -5,16 +5,19 @@ import pytest
 
 from bioinformatics.fasta_parser import parse_fasta
 from bioinformatics.sequence_cleaner import clean_dna_sequence
-from bioinformatics.chunking import chunk_sequence
+from bioinformatics.chunking import (
+    chunk_sequence,
+    chunk_sequence_with_overlap
+)
 
 
 # Locate the sample FASTA file
 SAMPLE_FASTA = Path(__file__).parent / "data" / "sample.fasta"
 
 
-# --------------------------------
-# FASTA parser tests
-# --------------------------------
+# ==================================
+# FASTA PARSER TESTS
+# ==================================
 
 def test_parse_fasta_returns_three_records():
     records = parse_fasta(SAMPLE_FASTA)
@@ -78,9 +81,9 @@ def test_parse_fasta_rejects_empty_sequences(tmp_path):
         parse_fasta(fasta_file)
 
 
-# --------------------------------
-# DNA sequence cleaner tests
-# --------------------------------
+# ==================================
+# DNA SEQUENCE CLEANER TESTS
+# ==================================
 
 def test_clean_dna_sequence_converts_to_uppercase():
     assert clean_dna_sequence("atgc") == "ATGC"
@@ -109,9 +112,9 @@ def test_clean_dna_sequence_rejects_non_string_input():
         clean_dna_sequence(123)
 
 
-# --------------------------------
-# DNA sequence chunking tests
-# --------------------------------
+# ==================================
+# DNA SEQUENCE CHUNKING TESTS
+# ==================================
 
 def test_chunk_sequence_splits_evenly():
     assert chunk_sequence("ATGCCGTTAAGC", 4) == [
@@ -143,3 +146,40 @@ def test_chunk_sequence_rejects_zero_chunk_size():
 def test_chunk_sequence_rejects_non_integer_chunk_size():
     with pytest.raises(TypeError, match="must be an integer"):
         chunk_sequence("ATGC", 2.5)
+
+
+# ==================================
+# DNA SEQUENCE OVERLAP TESTS
+# ==================================
+
+def test_chunk_sequence_with_overlap():
+    assert chunk_sequence_with_overlap(
+        "ATGCCGTTAAGC", 5, 2
+    ) == ["ATGCC", "CCGTT", "TTAAG", "AGC"]
+
+
+def test_chunk_sequence_with_zero_overlap():
+    assert chunk_sequence_with_overlap(
+        "ATGCCG", 3, 0
+    ) == ["ATG", "CCG"]
+
+
+def test_chunk_sequence_with_overlap_larger_than_zero():
+    assert chunk_sequence_with_overlap(
+        "ATGCCG", 4, 1
+    ) == ["ATGC", "CCG"]
+
+
+def test_chunk_sequence_rejects_negative_overlap():
+    with pytest.raises(ValueError, match="cannot be negative"):
+        chunk_sequence_with_overlap("ATGC", 4, -1)
+
+
+def test_chunk_sequence_rejects_overlap_equal_to_chunk_size():
+    with pytest.raises(ValueError, match="smaller than chunk size"):
+        chunk_sequence_with_overlap("ATGC", 4, 4)
+
+
+def test_chunk_sequence_rejects_non_integer_overlap():
+    with pytest.raises(TypeError, match="Overlap must be an integer"):
+        chunk_sequence_with_overlap("ATGC", 4, 1.5)
