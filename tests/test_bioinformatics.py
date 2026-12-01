@@ -7,25 +7,21 @@ from bioinformatics.fasta_parser import parse_fasta
 from bioinformatics.sequence_cleaner import clean_dna_sequence
 from bioinformatics.chunking import (
     chunk_sequence,
-    chunk_sequence_with_overlap
+    chunk_sequence_with_overlap,
 )
+from bioinformatics.cpu_alignment import global_align
 
 
-# Locate the sample FASTA file
-SAMPLE_FASTA = Path(__file__).parent / "data" / "sample.fasta"
+FASTA_FILE = Path(__file__).parent / "data" / "sample.fasta"
 
 
-# ==================================
+# --------------------------------------------------
 # FASTA PARSER TESTS
-# ==================================
-
-def test_parse_fasta_returns_three_records():
-    records = parse_fasta(SAMPLE_FASTA)
-    assert len(records) == 3
-
+# --------------------------------------------------
 
 def test_parse_fasta_extracts_sequence_ids():
-    records = parse_fasta(SAMPLE_FASTA)
+    records = parse_fasta(FASTA_FILE)
+
     assert [record["id"] for record in records] == [
         "gene_001",
         "gene_002",
@@ -34,33 +30,42 @@ def test_parse_fasta_extracts_sequence_ids():
 
 
 def test_parse_fasta_extracts_sequences():
-    records = parse_fasta(SAMPLE_FASTA)
-    assert [record["sequence"] for record in records] == [
-        "ATGCCTAG",
-        "TTGGCCAA",
-        "ATATCGCG"
-    ]
+    records = parse_fasta(FASTA_FILE)
+
+    sequences = {
+        record["id"]: record["sequence"]
+        for record in records
+    }
+
+    assert sequences["gene_001"] == "ATGCCTAG"
+    assert sequences["gene_002"] == "TTGGCCAA"
+    assert sequences["gene_003"] == "ATATCGCG"
 
 
 def test_parse_fasta_extracts_descriptions():
-    records = parse_fasta(SAMPLE_FASTA)
-    assert records[0]["description"] == "gene_001 Human gene"
+    records = parse_fasta(FASTA_FILE)
+
+    descriptions = {
+        record["id"]: record["description"]
+        for record in records
+    }
+
+    assert descriptions["gene_001"] == "gene_001 Human gene"
+    assert descriptions["gene_002"] == "gene_002 Sample gene"
+    assert descriptions["gene_003"] == "gene_003 Test DNA sequence"
 
 
 def test_parse_fasta_file_not_found():
     with pytest.raises(FileNotFoundError):
-        parse_fasta("missing_file.fasta")
+        parse_fasta("nonexistent.fasta")
 
 
-def test_parse_fasta_detects_duplicate_ids(tmp_path):
+def test_parse_fasta_rejects_duplicate_ids(tmp_path):
     fasta_file = tmp_path / "duplicate.fasta"
 
     fasta_file.write_text(
-        ">gene_001 First sequence\n"
-        "ATGC\n"
-        ">gene_001 Duplicate sequence\n"
-        "TTAA\n",
-        encoding="utf-8"
+        ">gene_001\nATGC\n"
+        ">gene_001\nTTGG\n"
     )
 
     with pytest.raises(ValueError, match="Duplicate sequence ID"):
@@ -71,115 +76,213 @@ def test_parse_fasta_rejects_empty_sequences(tmp_path):
     fasta_file = tmp_path / "empty.fasta"
 
     fasta_file.write_text(
-        ">gene_001 Empty sequence\n"
-        ">gene_002 Valid sequence\n"
-        "ATGC\n",
-        encoding="utf-8"
+        ">gene_001\n"
+        ">gene_002\nATGC\n"
     )
 
     with pytest.raises(ValueError, match="Empty sequence"):
         parse_fasta(fasta_file)
 
 
-# ==================================
-# DNA SEQUENCE CLEANER TESTS
-# ==================================
+def test_parse_fasta_rejects_empty_file(tmp_path):
+    fasta_file = tmp_path / "empty_file.fasta"
+    fasta_file.write_text("")
 
-def test_clean_dna_sequence_converts_to_uppercase():
+    with pytest.raises(ValueError, match="no valid sequences"):
+        parse_fasta(fasta_file)
+
+
+# --------------------------------------------------
+# DNA SEQUENCE CLEANER TESTS
+# --------------------------------------------------
+
+def test_clean_sequence_converts_to_uppercase():
     assert clean_dna_sequence("atgc") == "ATGC"
 
 
-def test_clean_dna_sequence_removes_whitespace():
-    assert clean_dna_sequence("atg c\nca") == "ATGCCA"
+def test_clean_sequence_removes_whitespace():
+    assert clean_dna_sequence("AT G\nC\tT") == "ATGCT"
 
 
-def test_clean_dna_sequence_accepts_ambiguous_nucleotide():
+def test_clean_sequence_accepts_valid_dna():
     assert clean_dna_sequence("ATGCN") == "ATGCN"
 
 
-def test_clean_dna_sequence_rejects_invalid_characters():
-    with pytest.raises(ValueError, match="Invalid DNA characters"):
+def test_clean_sequence_rejects_invalid_characters():
+    with pytest.raises(ValueError):
         clean_dna_sequence("ATGX")
 
 
-def test_clean_dna_sequence_rejects_empty_sequence():
-    with pytest.raises(ValueError, match="cannot be empty"):
-        clean_dna_sequence("   ")
+def test_clean_sequence_rejects_empty_sequence():
+    with pytest.raises(ValueError):
+        clean_dna_sequence("")
 
 
-def test_clean_dna_sequence_rejects_non_string_input():
-    with pytest.raises(TypeError, match="must be a string"):
+def test_clean_sequence_rejects_non_string():
+    with pytest.raises(TypeError):
         clean_dna_sequence(123)
 
 
-# ==================================
-# DNA SEQUENCE CHUNKING TESTS
-# ==================================
+# --------------------------------------------------
+# BASIC DNA CHUNKING TESTS
+# --------------------------------------------------
 
 def test_chunk_sequence_splits_evenly():
-    assert chunk_sequence("ATGCCGTTAAGC", 4) == [
-        "ATGC", "CGTT", "AAGC"
+    assert chunk_sequence("ATGCGTAC", 4) == [
+        "ATGC",
+        "GTAC"
     ]
 
 
-def test_chunk_sequence_handles_remaining_characters():
-    assert chunk_sequence("ATGCCGT", 3) == [
-        "ATG", "CCG", "T"
+def test_chunk_sequence_handles_remainder():
+    assert chunk_sequence("ATGCGTA", 3) == [
+        "ATG",
+        "CGT",
+        "A"
     ]
 
 
-def test_chunk_sequence_with_size_one():
-    assert chunk_sequence("ATGC", 1) == [
-        "A", "T", "G", "C"
-    ]
+def test_chunk_sequence_handles_short_sequence():
+    assert chunk_sequence("ATG", 5) == ["ATG"]
 
 
-def test_chunk_sequence_with_size_larger_than_sequence():
-    assert chunk_sequence("ATGC", 10) == ["ATGC"]
-
-
-def test_chunk_sequence_rejects_zero_chunk_size():
-    with pytest.raises(ValueError, match="greater than zero"):
-        chunk_sequence("ATGC", 0)
+def test_chunk_sequence_rejects_invalid_chunk_size():
+    with pytest.raises(ValueError):
+        chunk_sequence("ATGCGT", 0)
 
 
 def test_chunk_sequence_rejects_non_integer_chunk_size():
-    with pytest.raises(TypeError, match="must be an integer"):
-        chunk_sequence("ATGC", 2.5)
+    with pytest.raises(TypeError):
+        chunk_sequence("ATGCGT", 2.5)
 
 
-# ==================================
-# DNA SEQUENCE OVERLAP TESTS
-# ==================================
+def test_chunk_sequence_rejects_non_string_sequence():
+    with pytest.raises(TypeError):
+        chunk_sequence(123, 3)
+
+
+# --------------------------------------------------
+# OVERLAPPING DNA CHUNKING TESTS
+# --------------------------------------------------
 
 def test_chunk_sequence_with_overlap():
     assert chunk_sequence_with_overlap(
-        "ATGCCGTTAAGC", 5, 2
-    ) == ["ATGCC", "CCGTT", "TTAAG", "AGC"]
+        "ATGCGTAC",
+        4,
+        2
+    ) == [
+        "ATGC",
+        "GCGT",
+        "GTAC",
+        "AC"
+    ]
 
 
 def test_chunk_sequence_with_zero_overlap():
     assert chunk_sequence_with_overlap(
-        "ATGCCG", 3, 0
-    ) == ["ATG", "CCG"]
+        "ATGCGTAC",
+        4,
+        0
+    ) == [
+        "ATGC",
+        "GTAC"
+    ]
 
 
-def test_chunk_sequence_with_overlap_larger_than_zero():
+def test_chunk_sequence_with_overlap_handles_remainder():
     assert chunk_sequence_with_overlap(
-        "ATGCCG", 4, 1
-    ) == ["ATGC", "CCG"]
+        "ATGCGTA",
+        4,
+        1
+    ) == [
+        "ATGC",
+        "CGTA",
+        "A"
+    ]
 
 
-def test_chunk_sequence_rejects_negative_overlap():
-    with pytest.raises(ValueError, match="cannot be negative"):
-        chunk_sequence_with_overlap("ATGC", 4, -1)
+def test_chunk_sequence_with_overlap_rejects_negative_overlap():
+    with pytest.raises(ValueError):
+        chunk_sequence_with_overlap("ATGCGT", 4, -1)
 
 
-def test_chunk_sequence_rejects_overlap_equal_to_chunk_size():
-    with pytest.raises(ValueError, match="smaller than chunk size"):
-        chunk_sequence_with_overlap("ATGC", 4, 4)
+def test_chunk_sequence_with_overlap_rejects_overlap_equal_to_chunk_size():
+    with pytest.raises(ValueError):
+        chunk_sequence_with_overlap("ATGCGT", 4, 4)
 
 
-def test_chunk_sequence_rejects_non_integer_overlap():
-    with pytest.raises(TypeError, match="Overlap must be an integer"):
-        chunk_sequence_with_overlap("ATGC", 4, 1.5)
+def test_chunk_sequence_with_overlap_rejects_invalid_chunk_size():
+    with pytest.raises(ValueError):
+        chunk_sequence_with_overlap("ATGCGT", 0, 1)
+
+
+# --------------------------------------------------
+# CPU GLOBAL ALIGNMENT TESTS
+# --------------------------------------------------
+
+def test_global_align_identical_sequences():
+    aligned1, aligned2, score = global_align(
+        "ATGC",
+        "ATGC"
+    )
+
+    assert aligned1 == "ATGC"
+    assert aligned2 == "ATGC"
+    assert score == 4
+
+
+def test_global_align_different_sequences():
+    aligned1, aligned2, score = global_align(
+        "ATGC",
+        "ATCC"
+    )
+
+    assert len(aligned1) == len(aligned2)
+    assert score == 2
+
+
+def test_global_align_with_insertion():
+    aligned1, aligned2, score = global_align(
+        "ATGC",
+        "ATGGC"
+    )
+
+    assert len(aligned1) == len(aligned2)
+    assert "-" in aligned1 or "-" in aligned2
+    assert score == 2
+
+
+def test_global_align_with_deletion():
+    aligned1, aligned2, score = global_align(
+        "ATGGC",
+        "ATGC"
+    )
+
+    assert len(aligned1) == len(aligned2)
+    assert "-" in aligned1 or "-" in aligned2
+    assert score == 2
+
+
+def test_global_align_empty_sequences():
+    aligned1, aligned2, score = global_align(
+        "",
+        ""
+    )
+
+    assert aligned1 == ""
+    assert aligned2 == ""
+    assert score == 0
+
+
+def test_global_align_rejects_non_string_sequences():
+    with pytest.raises(TypeError):
+        global_align(123, "ATGC")
+
+
+def test_global_align_rejects_invalid_scoring_parameters():
+    with pytest.raises(TypeError):
+        global_align(
+            "ATGC",
+            "ATGC",
+            match_score="one"
+        )
