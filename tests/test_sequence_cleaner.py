@@ -13,7 +13,7 @@ def test_invalid_character_removal():
 def test_valid_dna_sequence():
     assert clean_sequence("ATGCGTAC") == "ATGCGTAC"
 
-
+w
 def test_empty_sequence():
     assert clean_sequence("") == ""
 
