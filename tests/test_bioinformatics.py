@@ -9,7 +9,7 @@ from bioinformatics.chunking import (
     chunk_sequence,
     chunk_sequence_with_overlap,
 )
-from bioinformatics.cpu_alignment import global_align
+from bioinformatics.cpu_alignment import global_align, local_align
 
 
 FASTA_FILE = Path(__file__).parent / "data" / "sample.fasta"
@@ -23,9 +23,7 @@ def test_parse_fasta_extracts_sequence_ids():
     records = parse_fasta(FASTA_FILE)
 
     assert [record["id"] for record in records] == [
-        "gene_001",
-        "gene_002",
-        "gene_003"
+        "gene_001", "gene_002", "gene_003"
     ]
 
 
@@ -129,16 +127,13 @@ def test_clean_sequence_rejects_non_string():
 
 def test_chunk_sequence_splits_evenly():
     assert chunk_sequence("ATGCGTAC", 4) == [
-        "ATGC",
-        "GTAC"
+        "ATGC", "GTAC"
     ]
 
 
 def test_chunk_sequence_handles_remainder():
     assert chunk_sequence("ATGCGTA", 3) == [
-        "ATG",
-        "CGT",
-        "A"
+        "ATG", "CGT", "A"
     ]
 
 
@@ -167,37 +162,25 @@ def test_chunk_sequence_rejects_non_string_sequence():
 
 def test_chunk_sequence_with_overlap():
     assert chunk_sequence_with_overlap(
-        "ATGCGTAC",
-        4,
-        2
+        "ATGCGTAC", 4, 2
     ) == [
-        "ATGC",
-        "GCGT",
-        "GTAC",
-        "AC"
+        "ATGC", "GCGT", "GTAC", "AC"
     ]
 
 
 def test_chunk_sequence_with_zero_overlap():
     assert chunk_sequence_with_overlap(
-        "ATGCGTAC",
-        4,
-        0
+        "ATGCGTAC", 4, 0
     ) == [
-        "ATGC",
-        "GTAC"
+        "ATGC", "GTAC"
     ]
 
 
 def test_chunk_sequence_with_overlap_handles_remainder():
     assert chunk_sequence_with_overlap(
-        "ATGCGTA",
-        4,
-        1
+        "ATGCGTA", 4, 1
     ) == [
-        "ATGC",
-        "CGTA",
-        "A"
+        "ATGC", "CGTA", "A"
     ]
 
 
@@ -221,10 +204,7 @@ def test_chunk_sequence_with_overlap_rejects_invalid_chunk_size():
 # --------------------------------------------------
 
 def test_global_align_identical_sequences():
-    aligned1, aligned2, score = global_align(
-        "ATGC",
-        "ATGC"
-    )
+    aligned1, aligned2, score = global_align("ATGC", "ATGC")
 
     assert aligned1 == "ATGC"
     assert aligned2 == "ATGC"
@@ -232,20 +212,14 @@ def test_global_align_identical_sequences():
 
 
 def test_global_align_different_sequences():
-    aligned1, aligned2, score = global_align(
-        "ATGC",
-        "ATCC"
-    )
+    aligned1, aligned2, score = global_align("ATGC", "ATCC")
 
     assert len(aligned1) == len(aligned2)
     assert score == 2
 
 
 def test_global_align_with_insertion():
-    aligned1, aligned2, score = global_align(
-        "ATGC",
-        "ATGGC"
-    )
+    aligned1, aligned2, score = global_align("ATGC", "ATGGC")
 
     assert len(aligned1) == len(aligned2)
     assert "-" in aligned1 or "-" in aligned2
@@ -253,10 +227,7 @@ def test_global_align_with_insertion():
 
 
 def test_global_align_with_deletion():
-    aligned1, aligned2, score = global_align(
-        "ATGGC",
-        "ATGC"
-    )
+    aligned1, aligned2, score = global_align("ATGGC", "ATGC")
 
     assert len(aligned1) == len(aligned2)
     assert "-" in aligned1 or "-" in aligned2
@@ -264,10 +235,7 @@ def test_global_align_with_deletion():
 
 
 def test_global_align_empty_sequences():
-    aligned1, aligned2, score = global_align(
-        "",
-        ""
-    )
+    aligned1, aligned2, score = global_align("", "")
 
     assert aligned1 == ""
     assert aligned2 == ""
@@ -281,8 +249,69 @@ def test_global_align_rejects_non_string_sequences():
 
 def test_global_align_rejects_invalid_scoring_parameters():
     with pytest.raises(TypeError):
-        global_align(
+        global_align("ATGC", "ATGC", match_score="one")
+
+
+# --------------------------------------------------
+# CPU LOCAL ALIGNMENT TESTS
+# Smith-Waterman Algorithm
+# --------------------------------------------------
+
+def test_local_align_identical_sequences():
+    aligned1, aligned2, score = local_align("ATGC", "ATGC")
+
+    assert aligned1 == "ATGC"
+    assert aligned2 == "ATGC"
+    assert score == 8
+
+
+def test_local_align_finds_best_matching_region():
+    aligned1, aligned2, score = local_align(
+        "GGTTGACTA",
+        "TGTTACGG"
+    )
+
+    assert aligned1 == "GTTGAC"
+    assert aligned2 == "GTT-AC"
+    assert score == 8
+
+
+def test_local_align_finds_common_subsequence():
+    aligned1, aligned2, score = local_align(
+        "GGTTACGG",
+        "AATTACCC"
+    )
+
+    assert aligned1 == "TTAC"
+    assert aligned2 == "TTAC"
+    assert score == 8
+
+
+def test_local_align_no_matching_characters():
+    aligned1, aligned2, score = local_align("AAAA", "TTTT")
+
+    assert aligned1 == ""
+    assert aligned2 == ""
+    assert score == 0
+
+
+def test_local_align_empty_sequences():
+    aligned1, aligned2, score = local_align("", "")
+
+    assert aligned1 == ""
+    assert aligned2 == ""
+    assert score == 0
+
+
+def test_local_align_rejects_non_string_sequences():
+    with pytest.raises(TypeError):
+        local_align(123, "ATGC")
+
+
+def test_local_align_rejects_invalid_scoring_parameters():
+    with pytest.raises(TypeError):
+        local_align(
             "ATGC",
             "ATGC",
-            match_score="one"
+            match_score="two"
         )
