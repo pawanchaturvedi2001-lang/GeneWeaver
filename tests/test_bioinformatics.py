@@ -315,3 +315,68 @@ def test_local_align_rejects_invalid_scoring_parameters():
             "ATGC",
             match_score="two"
         )
+
+# ALIGNMENT SCORING TESTS
+
+from bioinformatics.scoring import (
+    calculate_alignment_metrics,
+    generate_alignment_report,
+)
+
+
+def test_calculate_alignment_metrics():
+    result = calculate_alignment_metrics("ATGC", "ATCC")
+
+    assert result["matches"] == 3
+    assert result["mismatches"] == 1
+    assert result["gaps"] == 0
+    assert result["alignment_length"] == 4
+    assert result["percentage_identity"] == 75.0
+
+
+def test_calculate_alignment_metrics_with_gaps():
+    result = calculate_alignment_metrics("AT-GC", "ATCGC")
+
+    assert result["matches"] == 4
+    assert result["mismatches"] == 0
+    assert result["gaps"] == 1
+    assert result["alignment_length"] == 5
+    assert result["percentage_identity"] == 80.0
+
+
+def test_calculate_alignment_metrics_rejects_unequal_lengths():
+    import pytest
+
+    with pytest.raises(ValueError):
+        calculate_alignment_metrics("ATGC", "ATG")
+
+
+def test_calculate_alignment_metrics_rejects_non_string():
+    import pytest
+
+    with pytest.raises(TypeError):
+        calculate_alignment_metrics(123, "ATGC")
+
+
+def test_calculate_alignment_metrics_rejects_empty_sequences():
+    import pytest
+
+    with pytest.raises(ValueError):
+        calculate_alignment_metrics("", "")
+
+
+def test_generate_alignment_report():
+    report = generate_alignment_report("ATGC", "ATCC", 5)
+
+    assert report["alignment_score"] == 5
+    assert report["matches"] == 3
+    assert report["mismatches"] == 1
+    assert report["gaps"] == 0
+    assert report["percentage_identity"] == 75.0
+
+
+def test_generate_alignment_report_rejects_invalid_score():
+    import pytest
+
+    with pytest.raises(TypeError):
+        generate_alignment_report("ATGC", "ATGC", "five")
