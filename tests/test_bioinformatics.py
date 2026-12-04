@@ -380,3 +380,54 @@ def test_generate_alignment_report_rejects_invalid_score():
 
     with pytest.raises(TypeError):
         generate_alignment_report("ATGC", "ATGC", "five")
+
+# DNA ANALYSIS PIPELINE TESTS
+
+from bioinformatics.pipeline import analyze_fasta
+
+
+def test_pipeline_runs_global_alignment():
+    result = analyze_fasta(FASTA_FILE, alignment_method="global")
+
+    assert result["sequence_count"] == 3
+    assert result["alignment_method"] == "global"
+    assert len(result["results"]) == 2
+
+
+def test_pipeline_runs_local_alignment():
+    result = analyze_fasta(FASTA_FILE, alignment_method="local")
+
+    assert result["sequence_count"] == 3
+    assert result["alignment_method"] == "local"
+    assert len(result["results"]) == 2
+
+
+def test_pipeline_generates_alignment_reports():
+    result = analyze_fasta(FASTA_FILE)
+
+    for alignment in result["results"]:
+        report = alignment["report"]
+
+        assert "alignment_score" in report
+        assert "matches" in report
+        assert "mismatches" in report
+        assert "gaps" in report
+        assert "percentage_identity" in report
+
+
+def test_pipeline_rejects_invalid_alignment_method():
+    with pytest.raises(ValueError):
+        analyze_fasta(FASTA_FILE, alignment_method="invalid")
+
+
+def test_pipeline_rejects_non_string_alignment_method():
+    with pytest.raises(TypeError):
+        analyze_fasta(FASTA_FILE, alignment_method=123)
+
+
+def test_pipeline_requires_two_sequences(tmp_path):
+    fasta_file = tmp_path / "single.fasta"
+    fasta_file.write_text(">gene_001\nATGC\n")
+
+    with pytest.raises(ValueError, match="At least two"):
+        analyze_fasta(fasta_file)
