@@ -6,26 +6,21 @@ from bioinformatics.sequence_cleaner import clean_dna_sequence
 from bioinformatics.cpu_alignment import global_align, local_align
 from bioinformatics.scoring import generate_alignment_report
 from bioinformatics.result_exporter import export_alignment_results
+from bioinformatics.sequence_statistics import (
+    calculate_sequence_statistics,
+)
 
 
 def analyze_fasta(file_path, alignment_method="global", output_file=None):
     """
     Run a complete DNA sequence analysis pipeline.
 
-    The first FASTA sequence is aligned against every
-    subsequent sequence.
+    Calculates statistics for every sequence and aligns the
+    first sequence against every subsequent sequence.
 
     Supported methods:
         global: Needleman-Wunsch alignment
         local: Smith-Waterman alignment
-
-    Args:
-        file_path: Path to the input FASTA file.
-        alignment_method: Alignment method to use.
-        output_file: Optional path for exporting alignment results as CSV.
-
-    Returns:
-        dict: Analysis summary and alignment reports.
     """
 
     if not isinstance(alignment_method, str):
@@ -57,13 +52,26 @@ def analyze_fasta(file_path, alignment_method="global", output_file=None):
             "At least two DNA sequences are required for alignment."
         )
 
-    # Step 3: Select alignment algorithm
+    # Step 3: Calculate statistics for every sequence
+    sequence_statistics = []
+
+    for record in records:
+        statistics = calculate_sequence_statistics(
+            record["sequence"]
+        )
+
+        sequence_statistics.append({
+            "sequence_id": record["id"],
+            "statistics": statistics,
+        })
+
+    # Step 4: Select alignment algorithm
     if alignment_method == "global":
         alignment_function = global_align
     else:
         alignment_function = local_align
 
-    # Step 4: Align the first sequence against all others
+    # Step 5: Align the first sequence against all others
     reference_record = records[0]
     alignment_results = []
 
@@ -71,15 +79,15 @@ def analyze_fasta(file_path, alignment_method="global", output_file=None):
         aligned_sequence1, aligned_sequence2, score = (
             alignment_function(
                 reference_record["sequence"],
-                record["sequence"]
+                record["sequence"],
             )
         )
 
-        # Step 5: Generate alignment report
+        # Step 6: Generate alignment report
         report = generate_alignment_report(
             aligned_sequence1,
             aligned_sequence2,
-            score
+            score,
         )
 
         alignment_results.append({
@@ -87,25 +95,26 @@ def analyze_fasta(file_path, alignment_method="global", output_file=None):
             "sequence2_id": record["id"],
             "aligned_sequence1": aligned_sequence1,
             "aligned_sequence2": aligned_sequence2,
-            "report": report
+            "report": report,
         })
 
-    # Step 6: Export results when an output file is provided
+    # Step 7: Export alignment results when requested
     if output_file is not None:
         export_alignment_results(
             alignment_results,
-            output_file
+            output_file,
         )
 
-    # Step 7: Return complete analysis results
+    # Step 8: Return complete analysis results
     return {
         "input_file": str(Path(file_path)),
         "sequence_count": len(records),
         "alignment_method": alignment_method,
+        "sequence_statistics": sequence_statistics,
         "results": alignment_results,
         "output_file": (
             str(Path(output_file))
             if output_file is not None
             else None
-        )
+        ),
     }
