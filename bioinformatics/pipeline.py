@@ -5,9 +5,10 @@ from bioinformatics.fasta_parser import parse_fasta
 from bioinformatics.sequence_cleaner import clean_dna_sequence
 from bioinformatics.cpu_alignment import global_align, local_align
 from bioinformatics.scoring import generate_alignment_report
+from bioinformatics.result_exporter import export_alignment_results
 
 
-def analyze_fasta(file_path, alignment_method="global"):
+def analyze_fasta(file_path, alignment_method="global", output_file=None):
     """
     Run a complete DNA sequence analysis pipeline.
 
@@ -17,6 +18,11 @@ def analyze_fasta(file_path, alignment_method="global"):
     Supported methods:
         global: Needleman-Wunsch alignment
         local: Smith-Waterman alignment
+
+    Args:
+        file_path: Path to the input FASTA file.
+        alignment_method: Alignment method to use.
+        output_file: Optional path for exporting alignment results as CSV.
 
     Returns:
         dict: Analysis summary and alignment reports.
@@ -31,6 +37,11 @@ def analyze_fasta(file_path, alignment_method="global"):
         raise ValueError(
             "Alignment method must be 'global' or 'local'."
         )
+
+    if output_file is not None and not isinstance(
+        output_file, (str, Path)
+    ):
+        raise TypeError("Output file must be a string or Path.")
 
     # Step 1: Read FASTA records
     records = parse_fasta(file_path)
@@ -79,10 +90,22 @@ def analyze_fasta(file_path, alignment_method="global"):
             "report": report
         })
 
-    # Step 6: Return complete analysis results
+    # Step 6: Export results when an output file is provided
+    if output_file is not None:
+        export_alignment_results(
+            alignment_results,
+            output_file
+        )
+
+    # Step 7: Return complete analysis results
     return {
         "input_file": str(Path(file_path)),
         "sequence_count": len(records),
         "alignment_method": alignment_method,
-        "results": alignment_results
+        "results": alignment_results,
+        "output_file": (
+            str(Path(output_file))
+            if output_file is not None
+            else None
+        )
     }
