@@ -15,7 +15,7 @@ def test_chunking_with_overlap():
         overlap=1
     )
 
-    assert result == ["ATGC", "GTAC", "AC"]
+    assert result == ["ATGC", "CGTA", "AC"]
 
 
 def test_sequence_shorter_than_chunk():

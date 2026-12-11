@@ -2,6 +2,16 @@
 import numpy as np
 
 
+def validate_allocation_size(size):
+    """Validate a positive element count before allocating GPU memory."""
+
+    if isinstance(size, bool) or not isinstance(size, (int, np.integer)):
+        raise TypeError("GPU allocation size must be an integer")
+
+    if size <= 0:
+        raise ValueError("GPU allocation size must be positive")
+
+
 def encode_sequence(sequence):
     """
     Convert DNA sequence into numerical values.
@@ -26,6 +36,8 @@ def allocate_gpu_output(size):
     """
     Allocate output memory on the CUDA GPU.
     """
+
+    validate_allocation_size(size)
 
     from numba import cuda
 

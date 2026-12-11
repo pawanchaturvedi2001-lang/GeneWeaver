@@ -73,8 +73,10 @@ def run_benchmark(sequence1, sequence2):
 
 if __name__ == "__main__":
 
-    dna1 = "ATGCGTACGTAG"
-    dna2 = "ATGCGTACGTAG"
+    # Generate large DNA sequences (100,000 bases)
+    dna1 = "ATGC" * 25000
+    dna2 = "ATGC" * 25000
+
+    print("DNA sequence length:", len(dna1))
 
     run_benchmark(dna1, dna2)
-

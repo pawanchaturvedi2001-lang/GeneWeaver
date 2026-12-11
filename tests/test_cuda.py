@@ -48,7 +48,7 @@ def test_cpu_different_sequences():
 
 @pytest.mark.skipif(
     not cuda_available(),
-    reason="CUDA GPU is not available"
+    reason="CUDA GPU is not available on this system"
 )
 def test_gpu_identical_sequences():
     from gpu_engine.cuda_alignment import align_sequences_gpu
@@ -60,7 +60,7 @@ def test_gpu_identical_sequences():
 
 @pytest.mark.skipif(
     not cuda_available(),
-    reason="CUDA GPU is not available"
+    reason="CUDA GPU is not available on this system"
 )
 def test_gpu_different_sequences():
     from gpu_engine.cuda_alignment import align_sequences_gpu

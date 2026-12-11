@@ -1,1 +1,6 @@
-gpu_engine/__pycache__/
+# Python cache files
+__pycache__/
+*.py[cod]
+
+# Pytest cache
+.pytest_cache/

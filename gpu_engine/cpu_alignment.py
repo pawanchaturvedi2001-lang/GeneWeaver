@@ -1,3 +1,5 @@
+
+
 """CPU-based sequence alignment."""
 
 import numpy as np
@@ -5,14 +7,16 @@ import numpy as np
 
 def align_sequences_cpu(sequence1, sequence2):
 
-    seq1 = np.array([ord(c) for c in sequence1], dtype=np.uint8)
-    seq2 = np.array([ord(c) for c in sequence2], dtype=np.uint8)
+    if not sequence1 or not sequence2:
+        raise ValueError("Sequences must not be empty.")
+
+    seq1 = np.array([ord(c) for c in sequence1.upper()], dtype=np.uint8)
+    seq2 = np.array([ord(c) for c in sequence2.upper()], dtype=np.uint8)
 
     len1 = len(seq1)
     len2 = len(seq2)
 
     total_offsets = len1 + len2 - 1
-
     scores = np.zeros(total_offsets, dtype=np.int32)
 
     for idx in range(total_offsets):
@@ -24,7 +28,7 @@ def align_sequences_cpu(sequence1, sequence2):
 
             j = i - shift
 
-            if j >= 0 and j < len2:
+            if 0 <= j < len2:
 
                 if seq1[i] == seq2[j]:
                     score += 1
