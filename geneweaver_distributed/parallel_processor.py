@@ -14,14 +14,23 @@ from bioinformatics.scoring import sequence_score
 
 def process_chunk(chunk):
     """Clean and analyze one DNA chunk."""
-
     cleaned = clean_sequence(chunk)
-
     return sequence_score(cleaned)
+
+
+def validate_workers(n_workers):
+    """Validate the number of Dask workers."""
+    if (
+        not isinstance(n_workers, int)
+        or isinstance(n_workers, bool)
+        or n_workers <= 0
+    ):
+        raise ValueError("n_workers must be a positive integer.")
 
 
 def create_cluster(n_workers=2):
     """Create a local Dask cluster."""
+    validate_workers(n_workers)
 
     cluster = LocalCluster(
         n_workers=n_workers,
@@ -30,7 +39,11 @@ def create_cluster(n_workers=2):
         dashboard_address=None
     )
 
-    client = Client(cluster)
+    try:
+        client = Client(cluster)
+    except Exception:
+        cluster.close()
+        raise
 
     return cluster, client
 
@@ -41,13 +54,12 @@ def process_dna_parallel(
     overlap=0,
     n_workers=2
 ):
-    """
-    Split a DNA sequence into chunks
-    and process them using Dask workers.
-    """
+    """Split a DNA sequence and process chunks using Dask."""
 
     if not isinstance(sequence, str):
         raise TypeError("Sequence must be a string.")
+
+    validate_workers(n_workers)
 
     if not sequence:
         return []

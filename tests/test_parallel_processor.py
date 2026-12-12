@@ -1,4 +1,18 @@
 
+def test_invalid_worker_count():
+    with pytest.raises(ValueError):
+        process_dna_parallel("ATGC", n_workers=0)
+
+
+def test_negative_worker_count():
+    with pytest.raises(ValueError):
+        process_dna_parallel("ATGC", n_workers=-1)
+
+
+def test_invalid_worker_count_with_empty_sequence():
+    with pytest.raises(ValueError):
+        process_dna_parallel("", n_workers=0)
+
 import pytest
 
 from geneweaver_distributed.parallel_processor import (
@@ -56,4 +70,28 @@ def test_invalid_overlap():
             "ATGCGTAC",
             chunk_size=4,
             overlap=4
+        )
+
+
+def test_invalid_worker_count():
+    with pytest.raises(ValueError):
+        process_dna_parallel(
+            "ATGC",
+            n_workers=0
+        )
+
+
+def test_negative_worker_count():
+    with pytest.raises(ValueError):
+        process_dna_parallel(
+            "ATGC",
+            n_workers=-1
+        )
+
+
+def test_invalid_worker_count_with_empty_sequence():
+    with pytest.raises(ValueError):
+        process_dna_parallel(
+            "",
+            n_workers=0
         )
